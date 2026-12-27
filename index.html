@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HearBeacon — Local Ambient Sound Radar for Accessibility</title>
+    <meta
+      name="description"
+      content="Real-time, privacy-first sound detection, priority alerting, and quiet digest for Deaf and Hard-of-Hearing users. Runs 100% locally in your browser."
+    />
+    <link rel="icon" type="image/jpeg" href="assets/logo-mark.jpg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <!-- Full-screen emergency visual strobe overlay -->
+    <div
+      id="alert-strobe"
+      class="alert-strobe"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="strobe-title"
+      aria-describedby="strobe-action"
+      hidden
+    >
+      <div class="strobe-card">
+        <p class="strobe-badge" id="strobe-tier">Life safety alert</p>
+        <h2 id="strobe-title">Smoke Alarm Detected</h2>
+        <p class="strobe-action" id="strobe-action">
+          Check your surroundings immediately and follow your exit plan.
+        </p>
+        <div class="strobe-meta">
+          <span id="strobe-confidence">96% confidence</span>
+          <span id="strobe-freq">3,120 Hz</span>
+          <span id="strobe-time">Just now</span>
+        </div>
+        <button id="dismiss-strobe-btn" class="btn btn-strobe" type="button">
+          Acknowledge alert (Esc)
+        </button>
+      </div>
+    </div>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <img
+            class="brand-logo"
+            src="assets/logo-mark.jpg"
+            alt="HearBeacon logo"
+            width="42"
+            height="42"
+          />
+          <div>
+            <span class="brand-name">HearBeacon</span>
+            <span class="brand-sub">Local sound radar</span>
+          </div>
+        </div>
+
+        <div class="status-pill" id="status-pill" data-state="idle" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-text">Standby — Ready</span>
+        </div>
+
+        <nav class="topbar-actions" aria-label="Primary controls">
+          <button
+            id="theme-toggle"
+            class="btn btn-ghost"
+            type="button"
+            aria-pressed="false"
+            title="Toggle Bedside high-contrast dark mode (D)"
+          >
+            Bedside mode
+          </button>
+          <button
+            id="spacing-toggle"
+            class="btn btn-ghost"
+            type="button"
+            aria-pressed="false"
+            title="Toggle wider letter spacing for readability"
+          >
+            Comfort type
+          </button>
+          <button
+            id="strobe-toggle"
+            class="btn btn-ghost"
+            type="button"
+            aria-pressed="true"
+            title="Toggle full-screen flash for urgent alarms"
+          >
+            Flash alerts: On
+          </button>
+        </nav>
+      </header>
+
+      <main id="main-content" class="main-grid">
+        <!-- Hero / Instrument Stage -->
+        <section class="instrument-stage" aria-label="Live acoustic radar">
+          <div class="stage-header">
+            <div>
+              <h1 class="stage-title">See the sounds that matter.</h1>
+              <p class="stage-lead">
+                Real-time sound classification with smart silence filtering and prioritized visual alerts — processed 100% locally on your device.
+              </p>
+            </div>
+            <div class="primary-controls">
+              <button id="mic-btn" class="btn btn-primary" type="button" aria-pressed="false">
+                Start microphone
+              </button>
+              <button id="calibrate-btn" class="btn btn-secondary" type="button">
+                Calibrate room
+              </button>
+            </div>
+          </div>
+
+          <div class="radar-panel" id="radar-panel" data-tier="calm">
+            <div class="radar-visual">
+              <canvas
+                id="radar-canvas"
+                width="420"
+                height="420"
+                aria-label="Circular live frequency radar visualizer"
+              ></canvas>
+              <div class="radar-readout" aria-live="polite">
+                <span class="readout-db" id="readout-db">-∞ dB</span>
+                <span class="readout-label" id="readout-state">Quiet room</span>
+                <span class="readout-freq" id="readout-freq">Baseline: -52 dB</span>
+              </div>
+            </div>
+
+            <div class="active-card" id="active-card" data-tier="calm" aria-live="assertive">
+              <div class="active-card-top">
+                <span class="tier-tag" id="active-tier">Monitoring</span>
+                <span class="mono-meta" id="active-confidence">Local DSP</span>
+              </div>
+              <h2 class="active-title" id="active-title">Waiting for a sound cue</h2>
+              <p class="active-action" id="active-action">
+                Start your microphone or trigger a sound scenario on the right to see real-time detection, frequency analysis, and prioritized alerts.
+              </p>
+              <div class="metric-row">
+                <div class="metric-item">
+                  <span class="metric-label">Peak frequency</span>
+                  <span class="metric-value" id="metric-freq">— Hz</span>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">Signal vs floor</span>
+                  <span class="metric-value" id="metric-snr">— dB</span>
+                </div>
+                <div class="metric-item">
+                  <span class="metric-label">Last event</span>
+                  <span class="metric-value" id="metric-time">—</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Calibration Banner (shows when calibrating) -->
+          <div id="calibration-banner" class="calibration-banner" hidden>
+            <div class="calibration-info">
+              <strong>Learning room noise floor…</strong>
+              <span>Keep the room normal (fan, AC, traffic) so HearBeacon filters background noise.</span>
+            </div>
+            <div class="calibration-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="calibration-progress">
+              <div class="calibration-fill" id="calibration-fill"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Rail: Demo Sound Lab & Threshold Controls -->
+        <aside class="side-rail" aria-label="Sound scenarios and alert rules">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Sound lab</h2>
+              <span class="panel-note">Live Web Audio demo</span>
+            </div>
+            <p class="panel-copy">
+              Synthesize realistic household sounds in your browser to test how HearBeacon classifies and prioritizes them without real alarms.
+            </p>
+            <div class="scenario-list" id="scenario-list">
+              <button class="scenario-btn" data-scenario="smoke_alarm" data-tier="urgent" type="button">
+                <span class="scenario-indicator urgent" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Smoke alarm</strong>
+                  <small>3.1 kHz pulsing safety tone</small>
+                </span>
+                <span class="scenario-tier">Urgent</span>
+              </button>
+
+              <button class="scenario-btn" data-scenario="siren" data-tier="urgent" type="button">
+                <span class="scenario-indicator urgent" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Emergency siren</strong>
+                  <small>Sweeping 700–1,600 Hz wail</small>
+                </span>
+                <span class="scenario-tier">Urgent</span>
+              </button>
+
+              <button class="scenario-btn" data-scenario="glass_break" data-tier="urgent" type="button">
+                <span class="scenario-indicator urgent" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Glass break</strong>
+                  <small>Sharp high-frequency transient</small>
+                </span>
+                <span class="scenario-tier">Urgent</span>
+              </button>
+
+              <button class="scenario-btn" data-scenario="doorbell" data-tier="daily" type="button">
+                <span class="scenario-indicator daily" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Doorbell</strong>
+                  <small>Two-tone chime at front door</small>
+                </span>
+                <span class="scenario-tier">Home</span>
+              </button>
+
+              <button class="scenario-btn" data-scenario="kettle" data-tier="daily" type="button">
+                <span class="scenario-indicator daily" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Boiling kettle</strong>
+                  <small>Sustained high-pitched whistle</small>
+                </span>
+                <span class="scenario-tier">Home</span>
+              </button>
+
+              <button class="scenario-btn" data-scenario="baby_cry" data-tier="daily" type="button">
+                <span class="scenario-indicator daily" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Baby crying</strong>
+                  <small>Rhythmic 450–650 Hz cry pattern</small>
+                </span>
+                <span class="scenario-tier">Care</span>
+              </button>
+
+              <button class="scenario-btn" data-scenario="door_knock" data-tier="social" type="button">
+                <span class="scenario-indicator social" aria-hidden="true"></span>
+                <span class="scenario-text">
+                  <strong>Knock on door</strong>
+                  <small>Three low-frequency thuds</small>
+                </span>
+                <span class="scenario-tier">Social</span>
+              </button>
+            </div>
+            <p class="panel-footnote">
+              <label class="checkbox-label">
+                <input type="checkbox" id="mute-synth-audio" />
+                <span>Silent simulation (visual only, no speaker output)</span>
+              </label>
+            </p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Sensitivity & filter</h2>
+            </div>
+            <div class="control-group">
+              <label for="sensitivity-slider" class="slider-label">
+                <span>Alert trigger margin</span>
+                <span class="mono-meta" id="sensitivity-value">+14 dB</span>
+              </label>
+              <input
+                id="sensitivity-slider"
+                type="range"
+                min="6"
+                max="28"
+                step="1"
+                value="14"
+              />
+              <small class="control-help">
+                Higher margin ignores louder room noise so you only get alerts that matter.
+              </small>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Quiet Digest & Event Timeline -->
+        <section class="digest-section" aria-label="Quiet Digest and event log">
+          <div class="digest-head">
+            <div>
+              <h2>Quiet digest</h2>
+              <p id="digest-summary" class="digest-summary">
+                No sounds logged yet. Your room has been quiet.
+              </p>
+            </div>
+            <div class="digest-controls">
+              <div class="filter-group" role="tablist" aria-label="Filter logged events">
+                <button class="filter-chip active" data-filter="all" type="button" role="tab" aria-selected="true">All</button>
+                <button class="filter-chip" data-filter="urgent" type="button" role="tab" aria-selected="false">Safety</button>
+                <button class="filter-chip" data-filter="daily" type="button" role="tab" aria-selected="false">Home & care</button>
+                <button class="filter-chip" data-filter="social" type="button" role="tab" aria-selected="false">Social</button>
+              </div>
+              <button id="export-btn" class="btn btn-secondary btn-sm" type="button">Export JSON</button>
+              <button id="clear-log-btn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+
+          <ol class="event-list" id="event-list">
+            <li class="event-empty">
+              Trigger a scenario in the Sound lab or enable the microphone to start building your timeline.
+            </li>
+          </ol>
+        </section>
+
+        <!-- Local Privacy / How It Works strip -->
+        <section class="architecture-strip" aria-label="How HearBeacon works">
+          <div class="arch-item">
+            <h3>1. Adaptive noise floor</h3>
+            <p>
+              Measures your room’s steady background level (AC, fan, street) and only triggers when a distinct sound rises cleanly above it.
+            </p>
+          </div>
+          <div class="arch-item">
+            <h3>2. Local spectral classifier</h3>
+            <p>
+              Extracts dominant frequency, harmonic purity, spectral centroid, and onset envelope via Web Audio FFT — no external API required.
+            </p>
+          </div>
+          <div class="arch-item">
+            <h3>3. Zero audio leaves device</h3>
+            <p>
+              Raw microphone audio is analyzed in memory frame-by-frame and immediately discarded. Only lightweight event labels stay in your browser.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span class="footer-brand">
+          <img src="assets/logo-mark.jpg" alt="" width="22" height="22" class="footer-logo" aria-hidden="true" />
+          HearBeacon — Built for the 12 Days of AI Hackathon (AI for People: Accessibility)
+        </span>
+        <span>Shortcuts: M mic · C calibrate · D bedside mode · Esc dismiss alert</span>
+      </footer>
+    </div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

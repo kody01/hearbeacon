@@ -1,0 +1,10 @@
+# Temporary video build artifacts
+media/scenes/
+*.wav
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+__pycache__/
+*.pyc
