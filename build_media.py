@@ -20,7 +20,7 @@ NEURAL_VOICE = "en-US-AriaNeural"
 ROOT = Path(__file__).resolve().parent
 MEDIA_DIR = ROOT / "media"
 SCENES_DIR = MEDIA_DIR / "scenes"
-LOGO_PATH = ROOT / "assets" / "logo-mark.jpg"
+LOGO_PATH = ROOT / "logo-mark.jpg"
 
 WIDTH, HEIGHT = 1280, 720
 FPS = 25
